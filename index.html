@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta name="robots" content="noindex,nofollow" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Murin Proxy — прокси для Telegram</title>
+    <meta name="theme-color" content="#070c15" />
+    <meta
+      name="description"
+      content="Выберите прокси для Telegram и поделитесь результатом подключения. Без регистрации и рекламы на сайте."
+    />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="icon" href="./assets/icon-192.png" />
+    <link rel="apple-touch-icon" href="./assets/icon-192.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="stylesheet" href="./style.css" />
+    <script defer src="./assets/qr.js"></script>
+    <script defer src="./catalog.js"></script>
+    <script defer src="./ranking.js"></script>
+    <script defer src="./rating-config.js"></script>
+    <script defer src="./app.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav class="wrap">
+        <a class="brand" href="./index.html" aria-label="Murin Proxy, на главную"
+          ><img src="assets/icon-192.png" width="46" height="46" alt="" />Murin Proxy</a
+        >
+        <div class="tools">
+          <button id="help" class="quiet" aria-label="Как это работает">
+            <i data-i="help"></i><span>Как это работает</span>
+          </button>
+          <button id="install" class="quiet" aria-label="Установить приложение">
+            <i data-i="install"></i><span>Установить</span>
+          </button>
+          <button id="share" class="box" aria-label="Поделиться сайтом">
+            <i data-i="share"></i><span>Поделиться</span>
+          </button>
+        </div>
+      </nav>
+    </header>
+    <main class="wrap">
+      <section class="hero" aria-label="Подключение">
+        <div class="world" aria-hidden="true"></div>
+        <div class="intro">
+          <h1>Прокси для<br /><span>Telegram</span></h1>
+          <div class="chosen">
+            <i data-i="server"></i><b id="chosen"></b><span id="protocol"></span
+            ><button class="link" id="change" aria-label="Выбрать другой прокси">
+              <i data-i="swap"></i>Сменить
+            </button>
+          </div>
+          <div class="buttons">
+            <a id="go" class="primary" rel="noopener noreferrer"
+              ><i data-i="plane"></i>Подключить в Telegram</a
+            >
+            <button
+              id="proxyqr"
+              class="box square"
+              title="QR-код для подключения"
+              aria-label="QR-код для подключения"
+            >
+              <i data-i="qr"></i>
+            </button>
+            <button
+              id="copy"
+              class="box square"
+              title="Скопировать ссылку прокси"
+              aria-label="Скопировать ссылку прокси"
+            >
+              <i data-i="copy"></i>
+            </button>
+          </div>
+          <p class="hint" id="hint"></p>
+        </div>
+      </section>
+      <section class="rating" id="rating">
+        <div class="section-title">
+          <h2>Народный рейтинг</h2>
+          <button class="icon" id="about" aria-label="Как устроен каталог" title="Как устроен каталог">
+            <i data-i="info"></i>
+          </button>
+          <div class="period">
+            За 24 часа<button class="icon" id="refresh" title="Обновить оценки" aria-label="Обновить оценки">
+              <i data-i="refresh"></i>
+            </button>
+          </div>
+        </div>
+        <div id="feedback" aria-live="polite" hidden></div>
+        <p class="pilot" id="summary">Загружаем оценки пользователей…</p>
+        <div class="list" id="rows"></div>
+        <div class="caption">
+          <span id="mode" aria-live="polite"></span><button id="privacy" class="plain">О данных</button>
+        </div>
+      </section>
+    </main>
+    <dialog id="modal" aria-labelledby="modalName">
+      <div class="paper">
+        <div class="dialogtitle">
+          <h2 id="modalName"></h2>
+          <button id="close" class="icon" aria-label="Закрыть"><i data-i="close"></i></button>
+        </div>
+        <div id="content"></div>
+      </div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <noscript>Для выбора прокси и голосования нужен JavaScript.</noscript>
+  </body>
+</html>
