@@ -16,10 +16,43 @@ const MurinRanking = (() => {
       return v ? (v.yes + 2) / (v.yes + v.no + 4) : 0.5;
     };
     const first = entries.find((p) => p.id === 'mt3');
-    const rest = entries.filter((p) => p !== first).sort((a, b) => weight(b) - weight(a));
+    const rest = entries.filter((p) => p !== first).sort((a, b) =>
+      Number(a.stage === 'trial') - Number(b.stage === 'trial') || weight(b) - weight(a),
+    );
     return first ? [first, ...rest] : rest;
   }
 
-  return { valid, order };
+  // Only accept complete revisions. Never interpolate feed-provided text as HTML.
+  function decodeCatalog(batch, seeds) {
+    if (!/^[a-f0-9]{64}$/.test(batch?.version) || !Array.isArray(batch.entries) ||
+        batch.entries.length < seeds.length || batch.entries.length > 12) throw new Error('incomplete catalog');
+    const hosts = new Set(), ids = new Set(), positions = new Set();
+    let trials = 0;
+    return batch.entries.map((p, index) => {
+      if (!Number.isSafeInteger(p.position) || p.position < 0 || p.position > 999999 ||
+          !Number.isFinite(Date.parse(p.checked)) || typeof p.url !== 'string' || p.url.length > 1024 ||
+          ids.has(p.id) || positions.has(p.position)) throw new Error('bad catalog item');
+      const m = /^https:\/\/t\.me\/proxy\?server=([a-z0-9.-]+)&port=([1-9][0-9]{0,4})&secret=([a-f0-9]{32,540})$/.exec(p.url);
+      if (!m || m[0] !== p.url || Number(m[2]) > 65535 || hosts.has(m[1])) throw new Error('invalid proxy');
+      hosts.add(m[1]); ids.add(p.id); positions.add(p.position);
+      const seed = seeds[index];
+      if (seed) {
+        if (p.stage !== 'seed' || p.position !== index || p.id !== seed.id || p.url !== seed.url)
+          throw new Error('unexpected seed');
+      } else {
+        if (!/^p[0-9a-f]{24}$/.test(p.id) || !['ru', 'iw'].includes(p.provider) ||
+            !['trial', 'active'].includes(p.stage) || (p.stage === 'trial' && ++trials > 1))
+          throw new Error('invalid imported item');
+      }
+      return {
+        id: p.id, name: p.position ? 'Прокси ' + String(p.position).padStart(2, '0') : 'MT3',
+        kind: 'MTProto', stage: p.stage, url: p.url, checked: p.checked,
+        note: seed ? seed.note : p.provider === 'ru'
+          ? 'Внешняя проверка из России по данным «ВнеСписка».'
+          : 'Проверка по данным iwizard7. Доступность из России не подтверждена.',
+      };
+    });
+  }
+  return { valid, order, decodeCatalog };
 })();
 if (typeof module !== 'undefined') module.exports = MurinRanking;

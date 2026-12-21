@@ -29,7 +29,7 @@ function icon(key) {
   );
 }
 document.querySelectorAll('[data-i]').forEach((x) => (x.outerHTML = icon(x.dataset.i)));
-const catalog = window.catalog;
+let catalog = window.catalog, catalogVersion = '';
 const day = 86400000,
   local = location.protocol === 'file:',
   loop = ['localhost', '127.0.0.1'].includes(location.hostname);
@@ -50,6 +50,13 @@ function save(key, v) {
 }
 function byId(id) {
   return catalog.find((p) => p.id === id);
+}
+const cachedCatalog = load('catalog-v1');
+if (cachedCatalog && (!loop || window.murinSupabase?.project || window.murinSupabase?.testPort)) {
+  try {
+    catalog = MurinRanking.decodeCatalog(cachedCatalog, window.catalog);
+    catalogVersion = cachedCatalog.version;
+  } catch {}
 }
 let current = byId(load('selected')) || catalog[0],
   pending = load('pending');
@@ -148,8 +155,18 @@ function prepare(a) {
   return loading.get(a.ticket);
 }
 function updateSnapshot(data) {
-  if (!MurinRanking.valid(data, catalog)) throw new Error('bad response');
   if (snapshot && data.at < snapshot.at) return;
+  let next = catalog;
+  if (data.version && data.version !== catalogVersion) {
+    next = MurinRanking.decodeCatalog(data, window.catalog);
+  }
+  if (!MurinRanking.valid(data, next)) throw new Error('bad response');
+  if (next !== catalog) {
+    catalog = next;
+    current = byId(current.id) || catalog[0];
+    catalogVersion = data.version;
+    save('catalog-v1', { version: data.version, entries: data.entries });
+  }
   snapshot = { at: data.at, votes: data.votes };
   received = Date.now();
   unavailable = false;
@@ -205,7 +222,7 @@ function resultText(p) {
 function checkLabel(p) {
   const d = new Date(p.checked);
   return (
-    'Проверка ' +
+    (p.stage && p.stage !== 'seed' ? 'Источник ' : 'Проверка ') +
     d.toLocaleString('ru-RU', {
       timeZone: 'Europe/Moscow',
       day: '2-digit',
@@ -345,7 +362,11 @@ function detail(p) {
       resultText(p) +
       '</p><p><b>' +
       checkLabel(p) +
-      '</b><br>Получен ответ Telegram через этот прокси. Проверка с одного компьютера через Happ Tunnel.</p><p>' +
+      '</b><br>' +
+      (p.stage && p.stage !== 'seed'
+        ? 'Дата обновления внешнего списка. Murin не проверял это подключение самостоятельно.'
+        : 'Получен ответ Telegram через этот прокси. Проверка с одного компьютера через Happ Tunnel.') +
+      '</p><p>' +
       p.note +
       '</p><p>Это снимок на момент проверки. Сеть и регион влияют на доступность. В Telegram возможен канал спонсора.</p>',
   );
@@ -424,7 +445,9 @@ async function refresh(report = false) {
   reading = true;
   const before = snapshot;
   try {
-    const data = await request('ratings');
+    const dynamic = api?.apikey || window.murinSupabase?.testPort;
+    const data = await request(dynamic ? 'catalog' + (catalogVersion ? '?known=' + catalogVersion : '') : 'ratings');
+    if (dynamic && !data.version) throw new Error('missing revision');
     if (before === snapshot) updateSnapshot(data);
     if (report) toast('Рейтинг обновлён');
   } catch {
@@ -534,9 +557,9 @@ $('help').onclick = () => {
 $('about').onclick = () =>
   show(
     'Как устроен каталог',
-    '<p>В этом тесте доступны ' +
+    '<p>Сейчас в каталоге ' +
       catalog.length +
-      ' вариантов. Нажмите на дату проверки, чтобы посмотреть подробности и отзывы.</p><p>После подключения вернитесь сюда и отметьте результат. Учитываем один ответ из одного браузера на каждый прокси за последние 24 часа.</p><p>На порядок влияют доля успешных подключений и число ответов. Чем меньше оценок, тем ближе расчёт к 50%. Кнопка «Сменить» перебирает варианты без повторов.</p>',
+      ' вариантов. Нажмите на дату, чтобы узнать источник и посмотреть отзывы. Новый прокси сначала показывается в конце списка.</p><p>После подключения вернитесь сюда и отметьте результат. Учитываем один ответ из одного браузера на каждый прокси за последние 24 часа.</p><p>На порядок влияют доля успешных подключений и число ответов. Чем меньше оценок, тем ближе расчёт к 50%. Кнопка «Сменить» перебирает варианты без повторов.</p>',
   );
 $('privacy').onclick = () =>
   show(

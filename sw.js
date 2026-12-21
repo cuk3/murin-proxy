@@ -1,5 +1,5 @@
 const prefix = 'murin-proxy-v2:' + self.registration.scope + ':';
-const cacheVersion = prefix + '6';
+const cacheVersion = prefix + '7';
 const shell = [
   './index.html',
   './style.css',
