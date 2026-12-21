@@ -107,6 +107,38 @@ function randomId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
+// Separate from the short-lived per-proxy voting identities. No analytics in local previews.
+const analyticsEnabled = !!api && (location.origin === 'https://murin-proxy.onrender.com' ||
+  (loop && !!window.murinSupabase?.testPort));
+let visitDay = '';
+function track(action, proxy_id = null) {
+  if (!analyticsEnabled || load('stats-off') || navigator.globalPrivacyControl === true) return;
+  try {
+    let visitor_id = load('stats-browser');
+    if (typeof visitor_id !== 'string' || !/^[0-9a-f]{32}$/.test(visitor_id)) {
+      visitor_id = randomId();
+      save('stats-browser', visitor_id);
+    }
+    const payload = { visitor_id, event_id: randomId(), action, proxy_id };
+    // Never delay Telegram, copy, QR or voting. A retry reuses the same event ID.
+    request('track', payload).catch(() => {
+      setTimeout(() => {
+        if (load('stats-off') || load('stats-browser') !== visitor_id) return;
+        request('track', payload).catch(() => {
+          if (action === 'visit') visitDay = '';
+        });
+      }, 2500);
+    });
+  } catch {}
+}
+function countVisit() {
+  if (document.hidden || !analyticsEnabled) return;
+  const today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+  if (visitDay !== today) {
+    visitDay = today;
+    track('visit');
+  }
+}
 function voter(id) {
   const key = 'voter:' + id;
   const saved = load(key);
@@ -402,7 +434,10 @@ function startAttempt() {
   if (!lastVote(p.id)) prepare(pending);
   feedback();
 }
-$('go').onclick = startAttempt;
+$('go').onclick = () => {
+  track('telegram', current.id);
+  startAttempt();
+};
 $('feedback').onclick = async (e) => {
   const b = e.target.closest('button');
   if (!b || !pending || sending === pending.ticket) return;
@@ -478,7 +513,10 @@ $('refresh').onclick = () => refresh(true);
 window.addEventListener('focus', () => refresh());
 window.addEventListener('online', () => refresh(true));
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) refresh();
+  if (!document.hidden) {
+    countVisit();
+    refresh();
+  }
 });
 window.addEventListener('storage', (e) => {
   if (e.key === storeKey + 'pending') pending = load('pending');
@@ -512,7 +550,10 @@ async function copyText(s, b) {
 }
 $('copy').onclick = async () => {
   const p = current;
-  if ((await copyText(p.url)) && p === current) startAttempt();
+  if (await copyText(p.url)) {
+    track('copy', p.id);
+    if (p.id === current.id) startAttempt();
+  }
 };
 $('proxyqr').onclick = () => {
   show(
@@ -522,6 +563,7 @@ $('proxyqr').onclick = () => {
   );
   $('qrDone').onclick = () => modal.close();
   modal.dataset.proxy = current.id;
+  track('qr', current.id);
   startAttempt();
 };
 $('share').onclick = () => {
@@ -579,11 +621,29 @@ $('about').onclick = () =>
       catalog.length +
       ' вариантов. Нажмите на дату, чтобы узнать источник и посмотреть отзывы. В конце списка может появиться новый прокси на пробу.</p><p>После подключения вернитесь сюда и отметьте результат. Учитываем один ответ из одного браузера на каждый прокси за последние 24 часа.</p><p>На порядок влияют доля успешных подключений и число ответов. Если многие сообщают о сбоях, прокси может уступить место другому из резерва. Кнопка «Сменить» перебирает варианты без повторов.</p>',
   );
-$('privacy').onclick = () =>
+$('privacy').onclick = () => {
+  const disabled = !!load('stats-off');
+  const settings = navigator.globalPrivacyControl === true
+    ? '<p>Статистика посещений отключена по настройкам браузера.</p>'
+    : '<button id="statsToggle" class="box">' + (disabled ? 'Включить' : 'Отключить') +
+      ' статистику посещений и нажатий</button>';
   show(
     'О данных',
-    '<p>Браузер запоминает выбор, попытку подключения и ваш ответ. При переходе, копировании ссылки или открытии QR-кода сервис рейтинга получает код прокси и случайные идентификаторы браузера и попытки. Ответ «Да» или «Нет» отправляется только по нажатию.</p><p>Попытка действует 30 минут, голос учитывается 24 часа. Публично видны только суммы. Сетевой адрес используется для ограничения частоты запросов. В базе рейтинга он не хранится.</p><p>QR-коды создаются на устройстве. Ссылки подключения, телефон и данные Telegram в рейтинг не передаются. При подключении владелец прокси может видеть ваш сетевой адрес.</p>',
+    '<p>Браузер запоминает ваш выбор. При переходе, копировании ссылки или показе QR-кода в рейтинг передаются код прокси и случайные идентификаторы браузера и попытки. Попытка действует 30 минут. Ответ «Да» или «Нет» учитывается в рейтинге 24 часа и в общей статистике ответов за день.</p>' +
+    '<p>Для подсчёта посетителей и действий сайт использует отдельный случайный код браузера. В Supabase сохраняются его хеш, дата, тип действия и код прокси. Через 30 дней остаются только суточные итоги. Отключение статистики не мешает голосовать.</p>' +
+    '<p>В таблицах статистики нет IP-адресов, телефонов и данных Telegram. Сетевой адрес используется для ограничения частоты запросов. При подключении его может видеть владелец прокси. QR-коды создаются на устройстве.</p>' +
+    (analyticsEnabled ? settings : ''),
   );
+  const toggle = $('statsToggle');
+  if (toggle) toggle.onclick = () => {
+    save('stats-off', !disabled);
+    save('stats-browser', null);
+    visitDay = '';
+    modal.close();
+    if (disabled) countVisit();
+    toast(disabled ? 'Статистика включена' : 'Статистика посещений и нажатий отключена');
+  };
+};
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   installPrompt = e;
@@ -608,7 +668,9 @@ $('install').onclick = async () => {
 };
 render();
 refresh();
+countVisit();
 setInterval(() => {
+  countVisit();
   if (!document.hidden) refresh();
 }, 60000);
 if (!local && 'serviceWorker' in navigator)
