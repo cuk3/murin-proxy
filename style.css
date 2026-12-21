@@ -73,6 +73,7 @@ nav {min-height:76px;justify-content:space-between}
 .brand img {object-fit:contain;mix-blend-mode:screen}
 .tools {gap:28px}
 .tools svg,.link svg {width:18px;height:18px}
+#channel {color:var(--blue);white-space:nowrap}
 .quiet,.plain,.icon {color:var(--muted)}
 .box,.square,.primary,.icon,.link,.rowSelect,.selected {border-radius:12px}
 .box {
@@ -232,6 +233,7 @@ input {
   pointer-events:none;z-index:5;
 }
 @media (hover:hover) {
+  #channel:hover {color:#c2e3ff}
   .quiet:hover,.plain:hover,.icon:hover,.verify:hover {color:white}
   .box:hover,.icon:hover {background:#1e3048;border-color:#4a678a}
   .primary:hover {background:#1772ea}
@@ -286,6 +288,7 @@ input {
   .tools {gap:1px}
   .tools .box {width:44px;padding:0}
   .tools span {display:none}
+  #channel {width:44px}
   .tools svg {width:20px;height:20px}
   .tools #share {background:transparent;border:0;color:var(--ink)}
   .tools {margin-right:-8px}
@@ -336,7 +339,7 @@ input {
   .wrap {width:calc(100% - 28px)}
   .brand {font-size:1.0625rem}
   .brand img {width:36px;height:36px}
-  .tools .quiet,.tools .box {width:40px}
+  .tools .quiet,.tools .box,#channel {width:40px}
   .tools {gap:0}
   h1 {font-size:1.875rem;min-height:136px}
   .world {height:136px;width:51%;right:-13px}

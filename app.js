@@ -111,32 +111,42 @@ function randomId() {
 const analyticsEnabled = !!api && (location.origin === 'https://murin-proxy.onrender.com' ||
   (loop && !!window.murinSupabase?.testPort));
 let visitDay = '';
+let openingId = '';
+let openingDay = '';
+function statsAllowed() {
+  return analyticsEnabled && !load('stats-off') && navigator.globalPrivacyControl !== true;
+}
 function track(action, proxy_id = null) {
-  if (!analyticsEnabled || load('stats-off') || navigator.globalPrivacyControl === true) return;
+  if (!statsAllowed()) return;
   try {
     let visitor_id = load('stats-browser');
     if (typeof visitor_id !== 'string' || !/^[0-9a-f]{32}$/.test(visitor_id)) {
       visitor_id = randomId();
       save('stats-browser', visitor_id);
     }
-    const payload = { visitor_id, event_id: randomId(), action, proxy_id };
+    // Reuse the same ID even if connectivity returns after both requests timed out.
+    if (action === 'open' && !openingId) openingId = randomId();
+    const payload = { visitor_id, event_id: action === 'open' ? openingId : randomId(), action, proxy_id };
     // Never delay Telegram, copy, QR or voting. A retry reuses the same event ID.
     request('track', payload).catch(() => {
       setTimeout(() => {
-        if (load('stats-off') || load('stats-browser') !== visitor_id) return;
+        if (!statsAllowed() || load('stats-browser') !== visitor_id) return;
         request('track', payload).catch(() => {
-          if (action === 'visit') visitDay = '';
+          if ((action === 'visit' || action === 'open') && load('stats-browser') === visitor_id)
+            visitDay = '';
         });
       }, 2500);
     });
   } catch {}
 }
 function countVisit() {
-  if (document.hidden || !analyticsEnabled) return;
+  if (document.hidden || !statsAllowed()) return;
   const today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
   if (visitDay !== today) {
+    // One opening per visible document. Midnight only refreshes the daily unique.
+    if (!openingDay) openingDay = today;
     visitDay = today;
-    track('visit');
+    track(today === openingDay ? 'open' : 'visit');
   }
 }
 function voter(id) {
@@ -453,6 +463,7 @@ function startAttempt() {
   if (!lastVote(p.id)) prepare(pending);
   feedback();
 }
+$('channel')?.addEventListener('click', () => track('channel'));
 $('go').onclick = () => {
   track('telegram', current.id);
   startAttempt();
@@ -651,7 +662,7 @@ $('privacy').onclick = () => {
   show(
     'О данных',
     '<p>Браузер запоминает ваш выбор. При переходе, копировании ссылки или показе QR-кода в рейтинг передаются код прокси и случайные идентификаторы браузера и попытки. Попытка действует 30 минут. Ответ «Да» или «Нет» учитывается в рейтинге 24 часа и в общей статистике ответов за день.</p>' +
-    '<p>Для подсчёта посетителей и действий сайт использует отдельный случайный код браузера. В Supabase сохраняются его хеш, дата, тип действия и код прокси. Через 30 дней остаются только суточные итоги. Отключение статистики не мешает голосовать.</p>' +
+    '<p>Мы считаем открытия сайта, нажатия на ссылку канала и действия с прокси. Для этого браузер создаёт отдельный случайный код. В Supabase сохраняются его хеш, дата, тип действия и, если выбран прокси, его код. Через 30 дней остаются только суточные итоги. Отключение статистики не мешает голосовать.</p>' +
     '<p>В таблицах статистики нет IP-адресов, телефонов и данных Telegram. Сетевой адрес используется для ограничения частоты запросов. При подключении его может видеть владелец прокси. QR-коды создаются на устройстве.</p>' +
     (analyticsEnabled ? settings : ''),
   );
@@ -659,6 +670,8 @@ $('privacy').onclick = () => {
   if (toggle) toggle.onclick = () => {
     save('stats-off', !disabled);
     save('stats-browser', null);
+    openingId = '';
+    openingDay = '';
     visitDay = '';
     modal.close();
     if (disabled) countVisit();
