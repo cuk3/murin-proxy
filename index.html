@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="./style.css" />
     <script defer src="./assets/qr.js"></script>
     <script defer src="./catalog.js"></script>
+    <script defer src="./ranking.js"></script>
     <script defer src="./app.js"></script>
   </head>
   <body>
@@ -75,20 +76,18 @@
       </section>
       <section class="rating" id="rating">
         <div class="section-title">
-          <h2>Каталог прокси</h2>
+          <h2>Народный рейтинг</h2>
           <button class="icon" id="about" aria-label="Как устроен каталог" title="Как устроен каталог">
             <i data-i="info"></i>
           </button>
           <div class="period">
-            8 вариантов<button class="icon" id="refresh" title="Обновить оценки" aria-label="Обновить оценки">
+            За 24 часа<button class="icon" id="refresh" title="Обновить оценки" aria-label="Обновить оценки">
               <i data-i="refresh"></i>
             </button>
           </div>
         </div>
         <div id="feedback" aria-live="polite" hidden></div>
-        <p class="pilot">
-          Нажмите на время проверки, чтобы узнать подробности. Оценки пока видны только вам.
-        </p>
+        <p class="pilot" id="summary">Загружаем оценки пользователей…</p>
         <div class="list" id="rows"></div>
         <div class="caption">
           <span id="mode" aria-live="polite"></span><button id="privacy" class="plain">О данных</button>

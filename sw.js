@@ -1,9 +1,10 @@
 const prefix = 'murin-proxy-v2:' + self.registration.scope + ':';
-const cacheVersion = prefix + '2';
+const cacheVersion = prefix + '3';
 const shell = [
   './index.html',
   './style.css',
   './app.js',
+  './ranking.js',
   './catalog.js',
   './manifest.webmanifest',
   './assets/qr.js',

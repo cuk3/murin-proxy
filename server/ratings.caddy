@@ -1,0 +1,9 @@
+# Import inside the HTTPS site block after checking its existing routes.
+handle /murin-rating/v1/* {
+    request_body {
+        max_size 1KB
+    }
+    reverse_proxy 127.0.0.1:18431 {
+        header_up X-Murin-Client {remote_host}
+    }
+}

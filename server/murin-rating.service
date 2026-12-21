@@ -1,0 +1,26 @@
+[Unit]
+Description=Murin Proxy community feedback
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=murin-rating
+StateDirectoryMode=0700
+UMask=0077
+WorkingDirectory=/opt/murin-rating
+Environment=MURIN_DB=/var/lib/murin-rating/votes.sqlite
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/murin-rating/venv/bin/waitress-serve --listen=127.0.0.1:18431 --threads=4 --max-request-body-size=1024 --call rating:create_app
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

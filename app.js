@@ -72,16 +72,119 @@ $('close').onclick = () => modal.close();
 modal.onclick = (e) => {
   if (e.target === modal) modal.close();
 };
-const voteKey = (id) => 'vote:' + id;
+const api = (loop ? location.origin : 'https://fi.vormx.xyz') + '/murin-rating/v1/';
+const voteKey = (id) => 'shared-v1:' + id;
+const loading = new Map();
+let snapshot,
+  received = 0,
+  unavailable = false,
+  reading = false,
+  sending = '',
+  failed = '';
+if (pending && !pending.browser) pending = null;
+function randomId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+function voter(id) {
+  const key = 'voter:' + id;
+  const saved = load(key);
+  if (saved && saved.until > Date.now()) return saved.id;
+  const value = { id: randomId(), until: Date.now() + day + 1800000 };
+  save(key, value);
+  return value.id;
+}
+async function request(action, data) {
+  if (!loop && location.origin !== 'https://cuk3.github.io') throw new Error('offline');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 4500);
+  try {
+    const res = await fetch(api + action, {
+      method: data ? 'POST' : 'GET',
+      credentials: 'omit',
+      cache: 'no-store',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      signal: controller.signal,
+      ...(data && {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+        keepalive: true,
+      }),
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    return await res.json();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+function attemptData(a) {
+  return { id: a.id, browser: a.browser, ticket: a.ticket };
+}
+function prepare(a) {
+  if (!loading.has(a.ticket)) {
+    const job = request('attempt', attemptData(a)).catch(() => {
+      loading.delete(a.ticket);
+      return null;
+    });
+    loading.set(a.ticket, job);
+  }
+  return loading.get(a.ticket);
+}
+function updateSnapshot(data) {
+  if (!MurinRanking.valid(data, catalog)) throw new Error('bad response');
+  if (snapshot && data.at < snapshot.at) return;
+  snapshot = { at: data.at, votes: data.votes };
+  received = Date.now();
+  unavailable = false;
+}
 function lastVote(id) {
   const r = load(voteKey(id));
   return r && r.time > Date.now() - day ? r : null;
 }
 function order() {
-  const weight = (p) => ({ yes: 1, no: -1 })[lastVote(p.id)?.value] || 0;
-  const first = byId('mt3');
-  const rest = catalog.filter((p) => p !== first).sort((a, b) => weight(b) - weight(a));
-  return first ? [first, ...rest] : rest;
+  return MurinRanking.order(catalog, snapshot);
+}
+function ballot(p) {
+  const votes = snapshot?.votes[p.id];
+  if (!votes) return unavailable ? 'Нет данных' : 'Загрузка…';
+  if (votes.yes + votes.no === 0) return 'Нет оценок';
+  const personal = lastVote(p.id)?.value;
+  const number = (v) => {
+    const count = votes[v];
+    const label = v === 'yes' ? 'Получилось' : 'Не получилось';
+    const mine = v === personal ? ' mine' : '';
+    const caption = label + ' — ' + count + (mine ? ', включая ваш голос' : '');
+    return (
+      '<span class="' +
+      (v === 'yes' ? 'good' : 'bad') +
+      mine +
+      '" aria-label="' +
+      caption +
+      '" title="' +
+      caption +
+      '">' +
+      icon(v) +
+      count +
+      '</span>'
+    );
+  };
+  return number('yes') + number('no');
+}
+function resultText(p) {
+  const votes = snapshot?.votes[p.id];
+  if (!votes) return 'Нет свежих данных об оценках.';
+  const total = votes.yes + votes.no;
+  if (!total) return 'За последние сутки оценок пока нет.';
+  return (
+    'Успешных подключений по отзывам за 24 часа — <b>' +
+    votes.yes +
+    ' из ' +
+    total +
+    '</b>.' +
+    (total < 5 ? ' Оценок пока мало.' : '') +
+    (lastVote(p.id) ? ' Ваш ответ — «' + (lastVote(p.id).value === 'yes' ? 'Да' : 'Нет') + '».' : '')
+  );
 }
 function checkLabel(p) {
   const d = new Date(p.checked);
@@ -106,9 +209,6 @@ function render() {
   $('rows').innerHTML = order()
     .map((p) => {
       const active = current === p;
-      const v = lastVote(p.id)?.value;
-      const label = v === 'yes' ? 'Получилось' : v === 'no' ? 'Не получилось' : 'Нет оценки';
-      const visual = v === 'yes' ? 'good' : v === 'no' ? 'bad' : '';
       return (
         '<div class="row ' +
         (active ? 'active' : '') +
@@ -128,12 +228,9 @@ function render() {
         icon('info') +
         checkLabel(p) +
         '</button></div>' +
-        '<div class="badges"><span class="' +
-        visual +
-        '">' +
-        (v ? icon(v) : '') +
-        label +
-        '</span></div>' +
+        '<div class="badges">' +
+        ballot(p) +
+        '</div>' +
         (active
           ? '<button class="selected" data-info="' +
             p.id +
@@ -153,34 +250,56 @@ function render() {
       );
     })
     .join('');
-  $('mode').textContent = 'Личные оценки хранятся в этом браузере 24 часа.';
+  $('summary').innerHTML = unavailable
+    ? snapshot
+      ? 'Показаны последние полученные оценки.'
+      : 'Рейтинг недоступен. Выбрать прокси можно как обычно.'
+    : snapshot
+      ? '<span class="good">' +
+        icon('yes') +
+        'Получилось</span><span class="bad">' +
+        icon('no') +
+        'Не получилось</span>'
+      : 'Загружаем оценки пользователей…';
+  $('mode').textContent = snapshot
+    ? 'Обновлено в ' +
+      new Date(snapshot.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+    : 'Один ответ на каждый прокси за сутки.';
   feedback();
 }
 function feedback() {
   const p = byId(pending?.id),
     node = $('feedback');
-  if (!p || pending.since < Date.now() - 1800000) {
+  if (!p || !pending.browser || pending.since <= Date.now() - 1800000) {
     node.hidden = true;
     return;
   }
   node.hidden = false;
   const done = lastVote(p.id);
+  const busy = sending === pending.ticket;
+  const error = failed === pending.ticket;
   node.innerHTML =
     '<div class="qa"><div><strong>' +
     p.name +
     ' · ' +
-    (done ? 'Ответ уже сохранён' : 'Получилось подключиться?') +
+    (done ? 'Ответ уже учтён' : busy ? 'Отправляем ответ…' : 'Получилось подключиться?') +
     '</strong><div class="sub">' +
-    (done ? 'Повторная оценка доступна через 24 часа.' : 'Оценивайте только после проверки в Telegram.') +
-    '</div></div><div class="voteactions">' +
     (done
+      ? 'Повторная оценка доступна через 24 часа.'
+      : error
+        ? 'Нет подтверждения. Повторите отправку.'
+        : 'Ответ попадёт в общий рейтинг.') +
+    '</div></div><div class="voteactions">' +
+    (done || busy
       ? ''
       : '<button class="box good" data-vote="yes">' +
         icon('yes') +
         'Да</button><button class="box bad" data-vote="no">' +
         icon('no') +
         'Нет</button>') +
-    '<button class="quiet" data-skip="1">' +
+    '<button class="quiet" data-skip="1"' +
+    (busy ? ' disabled' : '') +
+    '>' +
     (done ? 'Закрыть' : 'Пропустить') +
     '</button></div></div>';
 }
@@ -206,7 +325,9 @@ $('change').onclick = change;
 function detail(p) {
   show(
     p.name + ' · ' + p.kind,
-    '<p><b>' +
+    '<p>' +
+      resultText(p) +
+      '</p><p><b>' +
       checkLabel(p) +
       '</b><br>Получен ответ Telegram через этот прокси. Проверка с одного компьютера через Happ Tunnel.</p><p>' +
       p.note +
@@ -223,16 +344,18 @@ $('rows').onclick = (e) => {
   setProxy(byId(b.dataset.select));
   toast('Выбран ' + current.name);
 };
-function startAttempt(action) {
+function startAttempt() {
   const p = current;
-  pending = { id: p.id, since: Date.now(), ticket: 'local' };
+  pending = { id: p.id, since: Date.now(), ticket: randomId(), browser: voter(p.id) };
   save('pending', pending);
+  loading.clear();
+  if (!lastVote(p.id)) prepare(pending);
   feedback();
 }
-$('go').onclick = () => startAttempt('connect');
+$('go').onclick = startAttempt;
 $('feedback').onclick = async (e) => {
   const b = e.target.closest('button');
-  if (!b || !pending) return;
+  if (!b || !pending || sending === pending.ticket) return;
   if (b.dataset.skip) {
     pending = null;
     save('pending', null);
@@ -245,27 +368,67 @@ $('feedback').onclick = async (e) => {
     feedback();
     return;
   }
-  let notice = 'Оценка сохранена';
-  save(voteKey(a.id), { value: v, time: Date.now() });
-  if (pending === a) {
-    pending = null;
-    save('pending', null);
-  }
-  if (v === 'no' && current.id === a.id && catalog.length > 1) {
-    change();
-    notice += ' · выбран ' + current.name;
+  sending = a.ticket;
+  failed = '';
+  feedback();
+  try {
+    const attempt = await prepare(a);
+    if (!attempt || a.since <= Date.now() - 1800000) throw new Error('attempt');
+    const result =
+      attempt.status === 'recorded' ? attempt : await request('vote', { ...attemptData(a), value: v });
+    if (
+      result.status !== 'recorded' ||
+      !['yes', 'no'].includes(result.value) ||
+      !Number.isSafeInteger(result.voted)
+    )
+      throw new Error('vote');
+    updateSnapshot(result);
+    save(voteKey(a.id), { value: result.value, time: Date.now() - (result.at - result.voted) });
+    let notice = 'Ответ учтён в общем рейтинге';
+    if (pending?.ticket === a.ticket) {
+      pending = null;
+      save('pending', null);
+      if (result.value === 'no' && current.id === a.id && catalog.length > 1) {
+        change();
+        notice += ' · выбран ' + current.name;
+      }
+    }
+    toast(notice);
+  } catch {
+    failed = a.ticket;
+    toast('Не удалось подтвердить оценку. Попробуйте ещё раз.');
+  } finally {
+    loading.delete(a.ticket);
+    if (sending === a.ticket) sending = '';
   }
   render();
-  toast(notice);
 };
-function refresh(report = false) {
+async function refresh(report = false) {
+  if (reading || (!report && received && Date.now() - received < 30000)) return;
+  reading = true;
+  const before = snapshot;
+  try {
+    const data = await request('ratings');
+    if (before === snapshot) updateSnapshot(data);
+    if (report) toast('Рейтинг обновлён');
+  } catch {
+    if (before === snapshot) unavailable = true;
+    if (Date.now() - received > 900000) snapshot = undefined;
+    if (report) toast('Рейтинг временно недоступен');
+  } finally {
+    reading = false;
+  }
   render();
-  if (report) toast('Личные оценки обновлены');
 }
 $('refresh').onclick = () => refresh(true);
 window.addEventListener('focus', () => refresh());
+window.addEventListener('online', () => refresh(true));
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) refresh();
+});
 window.addEventListener('storage', (e) => {
   if (e.key === storeKey + 'pending') pending = load('pending');
+  if (e.key?.startsWith(storeKey + 'shared-v1:')) refresh(true);
   render();
 });
 
@@ -294,7 +457,7 @@ async function copyText(s, b) {
 }
 $('copy').onclick = async () => {
   const p = current;
-  if ((await copyText(p.url)) && p === current) startAttempt('copy');
+  if ((await copyText(p.url)) && p === current) startAttempt();
 };
 $('proxyqr').onclick = () => {
   show(
@@ -303,7 +466,7 @@ $('proxyqr').onclick = () => {
       '<p class="center">Наведите камеру телефона на QR-код и подтвердите подключение в Telegram.</p><button class="box" id="qrDone">Готово</button>',
   );
   $('qrDone').onclick = () => modal.close();
-  startAttempt('qr');
+  startAttempt();
 };
 $('share').onclick = () => {
   const link = new URL('./', location.href);
@@ -357,12 +520,12 @@ $('about').onclick = () =>
     'Как устроен каталог',
     '<p>В этом тесте доступны ' +
       catalog.length +
-      ' вариантов. Для каждого указано время последней проверки. Нажмите на дату, чтобы узнать подробности.</p><p>После перехода в Telegram вернитесь сюда и отметьте результат. Ответ сохранится рядом с выбранным прокси. Кнопка «Сменить» перебирает варианты без повторов.</p><p>Это ваши личные оценки за 24 часа. Общий рейтинг пока не подключён.</p>',
+      ' вариантов. Нажмите на дату проверки, чтобы посмотреть подробности и отзывы.</p><p>После подключения вернитесь сюда и отметьте результат. Учитываем один ответ из одного браузера на каждый прокси за последние 24 часа.</p><p>На порядок влияют доля успешных подключений и число ответов. Чем меньше оценок, тем ближе расчёт к 50%. Кнопка «Сменить» перебирает варианты без повторов.</p>',
   );
 $('privacy').onclick = () =>
   show(
     'О данных',
-    '<p>В браузере хранятся выбранный прокси, последняя попытка и ваши оценки. Сайт не запрашивает номер телефона, пароль или код Telegram и не отправляет отзывы на сервер.</p><p>QR-коды создаются на устройстве. GitHub Pages получает обычные запросы страниц. Владелец выбранного прокси может видеть сетевой адрес подключения. Если Telegram покажет спонсорский канал, это настройка владельца прокси.</p>',
+    '<p>Браузер запоминает выбор, попытку подключения и ваш ответ. При переходе, копировании ссылки или открытии QR-кода сервис рейтинга получает код прокси и случайные идентификаторы браузера и попытки. Ответ «Да» или «Нет» отправляется только по нажатию.</p><p>Попытка действует 30 минут, голос учитывается 24 часа. Публично видны только суммы. Сетевой адрес используется для ограничения частоты запросов. В базе рейтинга он не хранится.</p><p>QR-коды создаются на устройстве. Ссылки подключения, телефон и данные Telegram в рейтинг не передаются. При подключении владелец прокси может видеть ваш сетевой адрес.</p>',
   );
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
@@ -387,6 +550,7 @@ $('install').onclick = async () => {
   );
 };
 render();
+refresh();
 setInterval(() => {
   if (!document.hidden) refresh();
 }, 60000);

@@ -872,6 +872,17 @@ input {
   font-size: 14px;
   color: var(--muted);
   margin: -4px 0 16px;
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.pilot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pilot svg {
+  width: 16px;
 }
 .verify {
   font-size: 14px;
@@ -893,6 +904,14 @@ input {
 }
 .badges {
   min-width: 132px;
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.badges .mine {
+  outline: 1px solid currentColor;
+  outline-offset: 4px;
+  border-radius: 4px;
 }
 .badges span {
   font-size: 13px;
@@ -927,8 +946,12 @@ input {
     width: 14px;
   }
   .badges span {
-    font-size: 11px;
+    font-size: 12px;
     gap: 4px;
+  }
+  .badges {
+    font-size: 12px;
+    gap: 12px;
   }
   .row {
     padding: 12px 12px 6px;
@@ -941,7 +964,13 @@ input {
   .badges span {
     font-size: 10px;
   }
-  .badges svg,
+  .badges svg {
+    width: 13px;
+  }
+  .badges {
+    font-size: 10px;
+    gap: 9px;
+  }
   .verify svg {
     display: none;
   }
