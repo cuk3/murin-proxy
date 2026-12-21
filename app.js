@@ -225,7 +225,6 @@ function order() {
 function ballot(p) {
   const votes = snapshot?.votes[p.id];
   if (!votes) return unavailable ? 'Нет данных' : 'Загрузка…';
-  if (votes.yes + votes.no === 0) return 'Нет оценок';
   const personal = lastVote(p.id)?.value;
   const number = (v) => {
     const count = votes[v];
@@ -278,20 +277,26 @@ function checkLabel(p) {
   );
 }
 function render() {
+  const focus = document.activeElement;
+  const focusedId = focus?.dataset?.detail || focus?.dataset?.select || focus?.dataset?.info;
   $('chosen').textContent = current.name;
   $('protocol').textContent = current.kind;
   // Открываем установленный клиент напрямую. В QR и буфере остаётся HTTPS-вариант.
   $('go').href = current.url.replace('https://t.me/', 'tg://');
-  $('hint').textContent = 'Подтвердите подключение в Telegram. Может появиться канал спонсора.';
+  $('count').textContent = catalog.length + ' прокси';
+  const total = catalog.reduce((n,p) => {
+    const v = snapshot?.votes[p.id];
+    return n + (v ? v.yes + v.no : 0);
+  }, 0);
   $('rows').innerHTML = order()
     .map((p) => {
       const active = current === p;
       return (
-        '<div class="row ' +
+        '<div role="listitem" class="row ' +
         (active ? 'active' : '') +
         '">' +
-        '<div class="tile reserve">' +
-        icon('globe') +
+        '<div class="tile">' +
+        icon('server') +
         '</div><div class="details"><div class="line">' +
         p.name +
         '</div><div class="sub">' +
@@ -305,7 +310,7 @@ function render() {
         icon('info') +
         checkLabel(p) +
         '</button></div>' +
-        '<div class="badges">' +
+        '<div class="badges' + (snapshot && !snapshot.votes[p.id]?.yes && !snapshot.votes[p.id]?.no ? ' empty' : '') + '">' +
         ballot(p) +
         '</div>' +
         (active
@@ -327,21 +332,32 @@ function render() {
       );
     })
     .join('');
-  $('summary').innerHTML = unavailable
+  if (focusedId) {
+    const selectors = focus.dataset.detail
+      ? '[data-detail="' + focusedId + '"]'
+      : '[data-select="' + focusedId + '"],[data-info="' + focusedId + '"]';
+    ($('rows').querySelector(selectors) || $('go')).focus({preventScroll:true});
+  }
+  $('summary').textContent = unavailable
     ? snapshot
       ? 'Показаны последние полученные оценки.'
       : 'Рейтинг недоступен. Выбрать прокси можно как обычно.'
-    : snapshot
-      ? '<span class="good">' +
-        icon('yes') +
-        'Получилось</span><span class="bad">' +
-        icon('no') +
-        'Не получилось</span>'
-      : 'Загружаем оценки пользователей…';
-  $('mode').textContent = snapshot
-    ? 'Обновлено в ' +
-      new Date(snapshot.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-    : 'Один ответ на каждый прокси за сутки.';
+    : !snapshot ? 'Загружаем оценки пользователей…' : '';
+  $('summary').hidden = !$('summary').textContent;
+  $('rows').classList.toggle('unrated', !!snapshot && !total);
+  const updated = snapshot
+    ? new Date(snapshot.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+    : '';
+  const prefix = unavailable ? 'Сохранено в ' : 'Обновлено в ';
+  if ($('mode').textContent !== (updated ? prefix + updated : '')) {
+    $('mode').replaceChildren();
+    if (updated) {
+      const label = document.createElement('span');
+      label.className = 'mode-label';
+      label.textContent = prefix;
+      $('mode').append(label, updated);
+    }
+  }
   feedback();
 }
 function feedback() {
@@ -384,7 +400,10 @@ function setProxy(p) {
   current = p;
   save('selected', p.id);
   render();
-  if ($('go').getBoundingClientRect().top < 0) window.scrollTo({ top: 0, behavior: 'instant' });
+  if ($('go').getBoundingClientRect().top < 0) {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+    $('go').focus({preventScroll:true});
+  }
 }
 const seen = new Set();
 function change() {
@@ -493,6 +512,7 @@ $('feedback').onclick = async (e) => {
 async function refresh(report = false) {
   if (reading || (!report && received && Date.now() - received < 30000)) return;
   reading = true;
+  $('refresh').setAttribute('aria-busy','true');
   const before = snapshot, beforeId = current.id;
   try {
     const dynamic = api?.apikey || window.murinSupabase?.testPort;
@@ -506,6 +526,7 @@ async function refresh(report = false) {
     if (report) toast('Рейтинг временно недоступен');
   } finally {
     reading = false;
+    $('refresh').removeAttribute('aria-busy');
   }
   render();
 }
