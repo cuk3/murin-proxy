@@ -275,7 +275,8 @@ window.addEventListener('storage', (e) => {
 });
 
 function qrCode(url) {
-  const code = qrcode(0, 'M');
+  // У длинных ссылок укрупняем ячейки кода на узких экранах.
+  const code = qrcode(0, url.length > 160 ? 'L' : 'M');
   code.addData(url);
   code.make();
   return '<div class="qr">' + code.createSvgTag({ cellSize: 5, margin: 20, scalable: true }) + '</div>';
