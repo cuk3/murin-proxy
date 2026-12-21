@@ -70,6 +70,7 @@ function toast(s) {
   timer = setTimeout(() => ($('toast').hidden = true), 3200);
 }
 function show(title, html) {
+  delete modal.dataset.proxy;
   $('modalName').textContent = title;
   content.innerHTML = html;
   modal.showModal();
@@ -163,7 +164,18 @@ function updateSnapshot(data) {
   if (!MurinRanking.valid(data, next)) throw new Error('bad response');
   if (next !== catalog) {
     catalog = next;
-    current = byId(current.id) || catalog[0];
+    if (modal.open && modal.dataset.proxy && !byId(modal.dataset.proxy)) modal.close();
+    if (pending && !byId(pending.id)) {
+      if (load('pending')?.ticket === pending.ticket) save('pending', null);
+      loading.delete(pending.ticket);
+      pending = null;
+    }
+    const selected = byId(current.id);
+    current = selected || catalog[0];
+    if (!selected) {
+      save('selected', current.id);
+      toast('Выбранный прокси выбыл из каталога. Сейчас выбран ' + current.name);
+    }
     catalogVersion = data.version;
     save('catalog-v1', { version: data.version, entries: data.entries });
   }
@@ -370,6 +382,7 @@ function detail(p) {
       p.note +
       '</p><p>Это снимок на момент проверки. Сеть и регион влияют на доступность. В Telegram возможен канал спонсора.</p>',
   );
+  modal.dataset.proxy = p.id;
 }
 $('rows').onclick = (e) => {
   const detailId = e.target.closest('[data-detail]')?.dataset.detail;
@@ -419,7 +432,9 @@ $('feedback').onclick = async (e) => {
       !Number.isSafeInteger(result.voted)
     )
       throw new Error('vote');
-    updateSnapshot(result);
+    // A different address can be replaced while the vote is in flight.
+    if (MurinRanking.valid(result, catalog)) updateSnapshot(result);
+    else await refresh(true);
     save(voteKey(a.id), { value: result.value, time: Date.now() - (result.at - result.voted) });
     let notice = 'Ответ учтён в общем рейтинге';
     if (pending?.ticket === a.ticket) {
@@ -443,13 +458,13 @@ $('feedback').onclick = async (e) => {
 async function refresh(report = false) {
   if (reading || (!report && received && Date.now() - received < 30000)) return;
   reading = true;
-  const before = snapshot;
+  const before = snapshot, beforeId = current.id;
   try {
     const dynamic = api?.apikey || window.murinSupabase?.testPort;
     const data = await request(dynamic ? 'catalog' + (catalogVersion ? '?known=' + catalogVersion : '') : 'ratings');
     if (dynamic && !data.version) throw new Error('missing revision');
     if (before === snapshot) updateSnapshot(data);
-    if (report) toast('Рейтинг обновлён');
+    if (report && beforeId === current.id) toast('Рейтинг обновлён');
   } catch {
     if (before === snapshot) unavailable = true;
     if (Date.now() - received > 900000) snapshot = undefined;
@@ -490,6 +505,7 @@ async function copyText(s, b) {
       '<p>Выделите ссылку и нажмите «Копировать».</p><input id="manual" readonly aria-label="Ссылка">',
     );
     $('manual').value = s;
+    if (s === current.url) modal.dataset.proxy = current.id;
     $('manual').select();
     return false;
   }
@@ -505,6 +521,7 @@ $('proxyqr').onclick = () => {
       '<p class="center">Наведите камеру телефона на QR-код и подтвердите подключение в Telegram.</p><button class="box" id="qrDone">Готово</button>',
   );
   $('qrDone').onclick = () => modal.close();
+  modal.dataset.proxy = current.id;
   startAttempt();
 };
 $('share').onclick = () => {
@@ -553,13 +570,14 @@ $('help').onclick = () => {
       '</button>',
   );
   $('history').onclick = () => detail(current);
+  modal.dataset.proxy = current.id;
 };
 $('about').onclick = () =>
   show(
     'Как устроен каталог',
     '<p>Сейчас в каталоге ' +
       catalog.length +
-      ' вариантов. Нажмите на дату, чтобы узнать источник и посмотреть отзывы. Новый прокси сначала показывается в конце списка.</p><p>После подключения вернитесь сюда и отметьте результат. Учитываем один ответ из одного браузера на каждый прокси за последние 24 часа.</p><p>На порядок влияют доля успешных подключений и число ответов. Чем меньше оценок, тем ближе расчёт к 50%. Кнопка «Сменить» перебирает варианты без повторов.</p>',
+      ' вариантов. Нажмите на дату, чтобы узнать источник и посмотреть отзывы. В конце списка может появиться новый прокси на пробу.</p><p>После подключения вернитесь сюда и отметьте результат. Учитываем один ответ из одного браузера на каждый прокси за последние 24 часа.</p><p>На порядок влияют доля успешных подключений и число ответов. Если многие сообщают о сбоях, прокси может уступить место другому из резерва. Кнопка «Сменить» перебирает варианты без повторов.</p>',
   );
 $('privacy').onclick = () =>
   show(
