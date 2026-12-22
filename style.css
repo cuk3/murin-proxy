@@ -372,3 +372,9 @@ input {
 @media(prefers-reduced-motion:reduce) {
   *,*::before,*::after {transition:none!important;animation:none!important}
 }
+
+.activity {display:block;color:var(--muted);font-size:.78rem;line-height:1.45;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.activity b {color:#abd2ff;font-weight:700}
+.score:has(.activity) .verify {min-height:32px}
+.row .activity {padding-bottom:4px}
+@media(max-width:800px){.row .activity{font-size:.75rem;padding-bottom:6px}}
