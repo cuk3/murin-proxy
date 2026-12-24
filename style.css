@@ -70,7 +70,7 @@ svg {display:block;width:20px;height:20px;flex:none}
 header {border-bottom:1px solid #1b2634}
 nav {min-height:76px;justify-content:space-between}
 .brand {font-size:1.375rem;font-weight:800;letter-spacing:-.037em;gap:6px;margin-left:-7px}
-.brand img {object-fit:contain;mix-blend-mode:screen}
+.brand img {object-fit:contain}
 .tools {gap:28px}
 .tools svg,.link svg {width:18px;height:18px}
 #channel {color:var(--blue);white-space:nowrap}
@@ -440,4 +440,32 @@ a[aria-disabled="true"] {opacity:.55;cursor:default;pointer-events:none}
 @media (max-width:680px) {
   .tools:has(#install[hidden]) {grid-template-columns:repeat(3,minmax(0,1fr))}
   .tools .quiet,.tools .box,#channel {justify-content:flex-start}
+}
+.topMark {
+  display:inline-flex;align-items:center;gap:5px;width:fit-content;
+  padding:4px 9px;border-radius:20px;color:#75efc1;background:#0c2b26;
+  border:1px solid #1d5143;font-size:.75rem;font-weight:750;line-height:1.3;
+}
+.chosen .topMark::before,.row .topMark::before {
+  content:"";width:6px;height:6px;border-radius:50%;background:currentColor;margin:0;
+}
+.row .topMark {margin-top:5px;font-size:.6875rem;padding:2px 7px}
+.row .topMark + .newProxy {margin-left:4px}
+.chosen {flex-wrap:wrap;row-gap:2px;margin-bottom:4px}
+.chosen .link {margin-left:auto}
+.recommend {color:var(--muted);margin:0 0 15px;text-wrap:pretty}
+.goText {display:grid;justify-items:center;gap:3px;line-height:1.25}
+#goTarget {font-size:.77rem;font-weight:600;letter-spacing:0;color:#f1f7ff}
+.buttons #go {min-height:60px;padding:7px 8px;height:auto;align-self:stretch}
+.buttons .square {height:60px}
+@media(max-width:480px) {
+  #goTarget {font-size:.70rem}
+  .buttons #go {padding-inline:4px}
+  .chosen .topMark {font-size:.69rem;padding:4px 7px}
+}
+@media(max-width:370px) {
+  .chosen > svg {display:none}
+  .chosen .topMark {padding:4px 6px}
+  .buttons #go {padding-inline:2px}
+  #goTarget {font-size:.66rem}
 }

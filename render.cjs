@@ -7,7 +7,9 @@ const files = [
   'index.html', 'app.js', 'install.js', 'catalog.js', 'ranking.js', 'rating-config.js', 'style.css',
   'manifest.webmanifest', 'sw.js', 'assets/Manrope-LICENSE.txt', 'assets/Map-LICENSE.txt',
   'assets/QR-LICENSE.txt', 'assets/cyrillic.woff2', 'assets/latin.woff2', 'assets/icon-192.png',
-  'assets/icon-512.png', 'assets/qr.js', 'assets/world.svg', 'assets/dog.png'
+  'assets/icon-512.png', 'assets/qr.js', 'assets/world.svg', 'assets/dog.png',
+  'assets/murin.svg', 'assets/murin-192.png', 'assets/murin-512.png',
+  'assets/murin-1024.png', 'assets/murin-maskable.png'
 ];
 module.exports = files;
 

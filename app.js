@@ -325,10 +325,12 @@ function telegram(p) {
 }
 function row(p) {
   const chosen = current === p;
+  const top = p === catalog[0];
   const votes = snapshot.votes[p.id];
   return `<div role="listitem" class="row${chosen ? ' active' : ''}">
     <button class="details" data-select="${p.id}" aria-pressed="${chosen}">
       <span class="line">${p.name}</span>
+      ${top ? '<span class="topMark">Рекомендуем</span>' : ''}
       ${p.isNew ? '<span class="newProxy">Новый</span>' : ''}
       <span class="sub">${chosen ? 'Выбран' : 'Выбрать'}</span>
     </button>
@@ -348,12 +350,18 @@ function render() {
   const key = ['detail','select','connect'].find(k => focus?.dataset?.[k]);
   const waiting = !snapshot && !unavailable;
   $('chosen').textContent = current?.name || (waiting ? 'Идёт подбор…' : 'Нет прокси');
-  $('protocol').textContent = current?.kind || '';
+  const top = !!current && current === catalog[0];
+  $('protocol').classList.toggle('topMark', top);
+  $('protocol').textContent = top ? 'Рекомендуем' : current?.kind || '';
+  $('protocol').hidden = !current;
+  $('goTarget').hidden = !current;
+  $('goTarget').textContent = current
+    ? (top ? 'Рекомендуемый прокси №' : 'Выбранный прокси №') + current.position
+    : '';
   $('recommend').textContent = current
-    ? (current === catalog[0] ? 'Рекомендуем · ' : '') +
-      'РФ · ' + (Math.min(...current.ru) === Math.max(...current.ru)
+    ? 'РФ · ' + (Math.min(...current.ru) === Math.max(...current.ru)
       ? current.ru[0] + '/10 в каждой из 3 точек'
-      : '9–10/10 в 3 точках') + ' · ' + checkedAgo(current) + ' · ' + clockLabel(current.checked)
+      : '9–10/10 в 3 точках') + ' · ' + checkedAgo(current)
     : waiting ? 'Загружаем результаты проверок…'
     : unavailable ? 'Не удалось получить свежие проверки. Обновите список.'
     : 'Свежих проверок из трёх точек РФ пока нет.';
@@ -672,7 +680,7 @@ $('about').onclick = () =>
     '<p>В список попадают прокси, у которых за последний час в одном замере из трёх точек РФ прошли минимум 9 из 10 попыток в каждой точке.</p>' +
     '<p>Выше ставим прокси с лучшим результатом в самой слабой точке, затем сравниваем общее число успешных проверок. При равенстве учитываем отзывы с поправкой на число ответов. Если и они совпали, выше будет более свежая проверка.</p>' +
     '<p>Процент показывает долю ответов «Да» за сутки, когда есть хотя бы пять оценок. Метка «Новый» означает, что прокси впервые добавлен за последние 24 часа.</p>' +
-    '<p>Нажмите на время проверки, чтобы посмотреть результаты. Нажмите на название, чтобы выбрать прокси для QR-кода или копирования.</p>' +
+    '<p>Кнопка «Подключить в Telegram» открывает прокси с указанным на ней номером. Чтобы вернуться к рекомендации, нажмите на название прокси с меткой «Рекомендуем».</p><p>Нажмите на время проверки, чтобы посмотреть результаты. Нажмите на название, чтобы выбрать прокси для QR-кода или копирования.</p>' +
     '<p>Учитываем один ответ из браузера на каждый прокси за 24 часа. «Другой прокси» открывает следующий вариант без голосования.</p>');
 $('privacy').onclick = () => {
   const disabled = !!load('stats-off');

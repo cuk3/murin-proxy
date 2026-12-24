@@ -1,5 +1,5 @@
 const prefix = 'murin-proxy-v2:' + self.registration.scope + ':';
-const cacheVersion = prefix + '16';
+const cacheVersion = prefix + '17';
 const shell = [
   './index.html',
   './style.css',
@@ -12,8 +12,11 @@ const shell = [
   './assets/qr.js',
   './assets/latin.woff2',
   './assets/cyrillic.woff2',
-  './assets/icon-192.png',
-  './assets/icon-512.png',
+  './assets/murin.svg',
+  './assets/murin-192.png',
+  './assets/murin-512.png',
+  './assets/murin-1024.png',
+  './assets/murin-maskable.png',
   './assets/world.svg',
 ];
 const urls = shell.map((p) => new URL(p, self.registration.scope).href);
