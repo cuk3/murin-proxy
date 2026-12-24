@@ -1,6 +1,49 @@
 'use strict';
 
 const MurinRanking = (() => {
+  const maxAge = 60 * 60 * 1000;
+  const proxy = /^https:\/\/t\.me\/proxy\?server=([a-z0-9.-]+)&port=([1-9][0-9]{0,4})&secret=([a-f0-9]{32,540})$/;
+  function blocked(id, host) {
+    return id === 'mt3' || host?.toLowerCase().replace(/\.+$/, '') === 'mt3.vormx.xyz';
+  }
+
+  // murin_fresh returns one tuple per address. The RPC verifies the cycle
+  // and distinct point IDs, then serializes points 1, 2 and 3 in that order.
+  function confirmed(entry, now) {
+    const { ru, checked } = entry || {};
+    if (typeof checked !== 'string' ||
+        !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(checked)) return false;
+    const age = now - Date.parse(checked);
+    return age >= 0 && age < maxAge && Array.isArray(ru) && ru.length === 3 &&
+      [0, 1, 2].every((i) => ru[i] === 9 || ru[i] === 10);
+  }
+
+  function decodeCatalog(batch, seeds, now = batch?.at) {
+    if (!Number.isSafeInteger(batch?.at) || !Array.isArray(batch.entries) || batch.entries.length > 12)
+      throw new Error('Invalid catalog');
+    const hosts = new Set(), ids = new Set(), positions = new Set(), entries = [];
+    for (const p of batch.entries) {
+      // Neither a legacy listing, a source timestamp nor votes constitute a check.
+      if (!confirmed(p, batch.at) || !confirmed(p, now)) continue;
+      const { id, position, url, checked, ru } = p;
+      if (typeof id !== 'string' || typeof url !== 'string' || url.length > 1024 ||
+          !Number.isSafeInteger(position) || position < 1 || position > 999999) continue;
+      const match = proxy.exec(url);
+      if (!match || match[0] !== url || blocked(id, match[1]) || Number(match[2]) > 65535 ||
+          match[3].length % 2 || !match[1].split('.').every(part => /^[a-z0-9-]{1,63}$/.test(part))) continue;
+      const host = match[1];
+      const seed = seeds.find(s => s.id === id);
+      if (seed ? seed.url !== url || seed.position !== position : !/^p[0-9a-f]{24}$/.test(id)) continue;
+      if (ids.has(id) || hosts.has(host) || positions.has(position)) throw new Error('Duplicate catalog entry');
+      hosts.add(host);
+      ids.add(id);
+      positions.add(position);
+      entries.push({ id, position, name: 'Прокси №' + position, kind: 'MTProto', url, checked, ru,
+        isNew: p.is_new === true });
+    }
+    return entries;
+  }
+
   function valid(snapshot, entries) {
     if (!Number.isSafeInteger(snapshot?.at) || !snapshot.votes) return false;
     return entries.every(({ id }) => {
@@ -10,53 +53,18 @@ const MurinRanking = (() => {
   }
 
   function order(entries, snapshot) {
-    // Two successes and two failures as a neutral prior for sparse samples.
+    // Rank the weakest point first, then total successful probes.
+    // Reviews break ties with a neutral prior for small samples.
     const weight = ({ id }) => {
       const v = snapshot?.votes[id];
       return v ? (v.yes + 2) / (v.yes + v.no + 4) : 0.5;
     };
-    const first = entries.find((p) => p.id === 'mt3');
-    const rest = entries.filter((p) => p !== first).sort((a, b) =>
-      Number(a.stage === 'trial') - Number(b.stage === 'trial') || weight(b) - weight(a),
-    );
-    return first ? [first, ...rest] : rest;
+    const total = p => p.ru[0] + p.ru[1] + p.ru[2];
+    return entries.slice().sort((a, b) =>
+      Math.min(...b.ru) - Math.min(...a.ru) || total(b) - total(a) ||
+      weight(b) - weight(a) || Date.parse(b.checked) - Date.parse(a.checked) ||
+      a.position - b.position);
   }
-
-  // Only accept complete revisions. Never interpolate feed-provided text as HTML.
-  function decodeCatalog(batch, seeds) {
-    if (!/^[a-f0-9]{64}$/.test(batch?.version) || !Array.isArray(batch.entries) ||
-        batch.entries.length < seeds.length || batch.entries.length > 12) throw new Error('incomplete catalog');
-    if (batch.votes && Object.keys(batch.votes).length !== batch.entries.length)
-      throw new Error('inconsistent catalog');
-    const hosts = new Set(), ids = new Set();
-    let trials = 0, lastPosition = -1;
-    return batch.entries.map((p, index) => {
-      if (!Number.isSafeInteger(p.position) || p.position < 0 || p.position > 999999 ||
-          !Number.isFinite(Date.parse(p.checked)) || typeof p.url !== 'string' || p.url.length > 1024 ||
-          typeof p.id !== 'string' || ids.has(p.id) || p.position <= lastPosition) throw new Error('bad catalog item');
-      const m = /^https:\/\/t\.me\/proxy\?server=([a-z0-9.-]+)&port=([1-9][0-9]{0,4})&secret=([a-f0-9]{32,540})$/.exec(p.url);
-      if (!m || m[0] !== p.url || Number(m[2]) > 65535 || hosts.has(m[1])) throw new Error('invalid proxy');
-      hosts.add(m[1]); ids.add(p.id); lastPosition = p.position;
-      // Original positions may have gaps. Returning originals keep their ID and URL.
-      const seed = seeds[p.position];
-      if (index === 0 && (p.id !== 'mt3' || p.position !== 0 || p.stage !== 'seed'))
-        throw new Error('missing MT3');
-      if (seed && (p.id !== seed.id || p.url !== seed.url)) throw new Error('unexpected seed');
-      if (!seed && !/^p[0-9a-f]{24}$/.test(p.id)) throw new Error('bad imported ID');
-      if (p.stage !== 'seed' || !seed) {
-        if (!['ru', 'iw'].includes(p.provider) ||
-            !['trial', 'active'].includes(p.stage) || (p.stage === 'trial' && ++trials > 1))
-          throw new Error('invalid imported item');
-      }
-      return {
-        id: p.id, name: p.position ? 'Прокси ' + String(p.position).padStart(2, '0') : 'MT3',
-        kind: 'MTProto', stage: p.stage, url: p.url, checked: p.checked,
-        note: p.stage === 'seed' ? seed.note : p.provider === 'ru'
-          ? 'Внешняя проверка из России по данным «ВнеСписка».'
-          : 'Проверка по данным iwizard7. Доступность из России не подтверждена.',
-      };
-    });
-  }
-  return { valid, order, decodeCatalog };
+  return { valid, order, decodeCatalog, confirmed, maxAge, blocked };
 })();
 if (typeof module !== 'undefined') module.exports = MurinRanking;

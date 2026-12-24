@@ -4,7 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const files = [
-  'index.html', 'app.js', 'catalog.js', 'ranking.js', 'rating-config.js', 'style.css',
+  'index.html', 'app.js', 'install.js', 'catalog.js', 'ranking.js', 'rating-config.js', 'style.css',
   'manifest.webmanifest', 'sw.js', 'assets/Manrope-LICENSE.txt', 'assets/Map-LICENSE.txt',
   'assets/QR-LICENSE.txt', 'assets/cyrillic.woff2', 'assets/latin.woff2', 'assets/icon-192.png',
   'assets/icon-512.png', 'assets/qr.js', 'assets/world.svg', 'assets/dog.png'

@@ -20,6 +20,7 @@
     <script defer src="./ranking.js"></script>
     <script defer src="./rating-config.js"></script>
     <script defer src="./app.js"></script>
+    <script defer src="./install.js"></script>
   </head>
   <body>
     <header>
@@ -30,13 +31,13 @@
         <div class="tools">
           <a id="channel" href="https://t.me/telegaLIFEpls" target="_blank" rel="noopener noreferrer"
              aria-label="Наш канал в Telegram" title="Наш канал в Telegram">
-            <i data-i="plane"></i><span>Наш канал</span>
+            <i data-i="plane"></i><span>Канал</span>
           </a>
           <button id="help" class="quiet" aria-label="Как это работает" title="Как это работает">
-            <i data-i="help"></i><span>Как это работает</span>
+            <i data-i="help"></i><span>Помощь</span>
           </button>
           <button id="install" class="quiet" aria-label="Установить приложение" title="Установить приложение">
-            <i data-i="install"></i><span>Установить</span>
+            <i data-i="install"></i><svg class="install-guide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M12 8v6m-3-3h6M10 18.5h4"/></svg><span>Установить</span>
           </button>
           <button id="share" class="box" aria-label="Поделиться сайтом" title="Поделиться сайтом">
             <i data-i="share"></i><span>Поделиться</span>
@@ -55,6 +56,7 @@
               <i data-i="swap"></i>Сменить
             </button>
           </div>
+          <p id="recommend" class="recommend" role="status"></p>
           <div class="buttons">
             <a id="go" class="primary" rel="noopener noreferrer"
               ><i data-i="plane"></i>Подключить в Telegram</a
@@ -77,12 +79,13 @@
             </button>
           </div>
           <p class="hint" id="hint">Подтвердите подключение в Telegram. Может появиться канал спонсора.</p>
+          <a id="fallback" class="fallback" hidden>Открыть через t.me</a>
         </div>
       </section>
       <div id="feedback" aria-live="polite" hidden></div>
       <section class="rating" id="rating" aria-labelledby="ratingTitle">
         <div class="section-title">
-          <h2 id="ratingTitle">Народный рейтинг</h2>
+          <h2 id="ratingTitle">Прокси и отзывы</h2>
           <button class="icon" id="about" aria-label="Как устроен каталог" title="Как устроен каталог">
             <i data-i="info"></i>
           </button>
@@ -93,7 +96,7 @@
             </button>
           </div>
         </div>
-        <div class="meta"><span id="count"></span><span>Оценки за 24 часа</span></div>
+        <div class="meta"><span id="count"></span><span>Отзывы за 24 часа</span></div>
         <p id="summary" role="status">Загружаем оценки пользователей…</p>
         <div class="list" id="rows" role="list" aria-label="Прокси"></div>
         <div class="caption">
